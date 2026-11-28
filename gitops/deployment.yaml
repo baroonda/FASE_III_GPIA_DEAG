@@ -1,1 +1,38 @@
-
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fraud-inference-service
+  labels:
+    app: fraud-inference
+    tier: ml-microservice
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: fraud-inference
+  template:
+    metadata:
+      labels:
+        app: fraud-inference
+    spec:
+      containers:
+        - name: fraud-api
+          image: ghcr.io/baroonda/fraude-mlops-fase3:v1.0.0
+          ports:
+            - containerPort: 8000
+          env:
+            - name: MODEL_VERSION
+              value: "v1.0.0"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
