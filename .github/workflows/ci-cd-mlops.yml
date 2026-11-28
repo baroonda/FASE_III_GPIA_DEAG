@@ -1,1 +1,53 @@
+name: MLOps & GitOps Pipeline - Fraud Detection
 
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  ci-test-and-train:
+    name: 1. CI - Data Validation, Training & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run automated data, model & API tests (pytest)
+        run: python -m pytest -v
+
+      - name: Upload versioned model & metrics artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fraud-model-artifacts-${{ github.run_number }}
+          path: artifacts/
+
+  cd-docker-and-gitops:
+    name: 2. CD & GitOps - Container Build & Manifest Validation
+    needs: ci-test-and-train
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download versioned model artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: fraud-model-artifacts-${{ github.run_number }}
+          path: artifacts/
+
+      - name: Build production Docker image
+        run: docker build -t fraud-inference-service:${{ github.sha }} .
+
+      - name: Validate GitOps Deployment Manifest
+        run: |
+          python -c "import yaml; data = yaml.safe_load(open('gitops/deployment.yaml')); assert data['kind'] == 'Deployment'; assert data['spec']['replicas'] >= 2; print('GitOps manifest valid:', data['metadata']['name'])"
